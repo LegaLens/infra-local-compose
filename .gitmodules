@@ -28,3 +28,6 @@
 [submodule "upgrade-contract"]
 	path = upgrade-contract
 	url = git@gitlab.com:cs302-2025/g4-team4/services/upgrade-contract.git
+[submodule "terraform-infra"]
+	path = terraform-infra
+	url = git@gitlab.com:cs302-2025/g4-team4/infra/terraform-infra.git

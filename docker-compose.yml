@@ -1,0 +1,308 @@
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:15
+    container_name: postgres
+    environment:
+      POSTGRES_DB: documents_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - legalens-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+  # MinIO S3 Compatible Storage
+  minio:
+    image: minio/minio:latest
+    container_name: minio
+    environment:
+      MINIO_ROOT_USER: admin
+      MINIO_ROOT_PASSWORD: admin123
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - minio_data:/data
+    command: server /data --console-address ":9001"
+    networks:
+      - legalens-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+  # Documents Service (Go gRPC)
+  documents:
+    build:
+      context: ./documents
+      dockerfile: docker/deploy/Dockerfile
+    container_name: documents
+    ports:
+      - "8001:8001"
+      - "50051:50051"
+    environment:
+      - ENVIRONMENT=development
+      - LOG_LEVEL=DEBUG
+      - PORT=8001
+      - GRPC_PORT=50051
+      - DB_USERNAME=postgres
+      - DB_PASSWORD=postgres
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_NAME=documents_db
+      - DB_SSL_MODE=disable
+      - S3_PROVIDER=minio
+      - MINIO_S3_BUCKET_NAME=documents-bucket
+      - MINIO_ENDPOINT=minio:9000
+      - MINIO_ACCESS_KEY_ID=admin
+      - MINIO_SECRET_ACCESS_KEY=admin123
+      - MINIO_USE_SSL=false
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    networks:
+      - legalens-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8001/documents/api/v1/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+  # Document Processing Service (Python FastAPI)
+  document-processing:
+    build:
+      context: ./document-processing
+    container_name: document-processing
+    ports:
+      - "8000:8000"
+    environment:
+      - ENVIRONMENT=development
+      - LOG_LEVEL=DEBUG
+      - PORT=8000
+      - OCR_LANGUAGE=eng
+      - OCR_CONFIDENCE_THRESHOLD=0.5
+      - STORAGE_BASE_URL=http://documents:8001
+      - TMPDIR=/app/tmp/doc-processing
+      - TEMP_STORAGE_PATH=/app/tmp/doc-processing
+      - ALLOWED_ORIGINS=["http://localhost:3000", "http://localhost:8080"]
+    volumes:
+      - document-processing-tmp:/app/tmp/doc-processing
+    depends_on:
+      - documents
+    networks:
+      - legalens-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/document-processing/health/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  # Account Service (Java Spring Boot)
+  # account-service:
+  #   build:
+  #     context: ./account-service
+  #   container_name: account-service
+  #   ports:
+  #     - "8080:8080"
+  #   environment:
+  #     - ENVIRONMENT=development
+  #     - LOG_LEVEL=DEBUG
+  #     - SPRING_PROFILES_ACTIVE=dev
+  #   networks:
+  #     - legalens-network
+  #   healthcheck:
+  #     test: ["CMD", "curl", "-f", "http://localhost:8080/actuator/health"]
+  #     interval: 30s
+  #     timeout: 10s
+  #     retries: 3
+  #     start_period: 40s
+
+  # AI Analysis Service (Python FastAPI)
+  ai-analysis:
+    build:
+      context: ./ai-analysis
+    container_name: ai-analysis
+    ports:
+      - "8003:8000"
+    environment:
+      - ENVIRONMENT=development
+      - LOG_LEVEL=DEBUG
+      - GEMINI_API_KEY=PLEASE_GET_UR_OWN_GEMENI_KEY
+    networks:
+      - legalens-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/ai-analysis/health/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+  # # Contract Analysis Service (Python FastAPI)
+  # contract-analysis:
+  #   build:
+  #     context: ./contract-analysis
+  #   container_name: contract-analysis
+  #   ports:
+  #     - "8004:8000"
+  #   environment:
+  #     - ENVIRONMENT=development
+  #     - LOG_LEVEL=DEBUG
+  #     - DOCUMENTS_SERVICE_HOST=documents
+  #     - DOCUMENTS_SERVICE_PORT=50051
+  #   depends_on:
+  #     - documents
+  #   networks:
+  #     - legalens-network
+  #   healthcheck:
+  #     test: ["CMD", "curl", "-f", "http://localhost:8000/contract-analysis/health/"]
+  #     interval: 30s
+  #     timeout: 10s
+  #     retries: 3
+  #     start_period: 10s
+
+  # # Emails Service (Python Flask)
+  # emails:
+  #   build:
+  #     context: ./emails
+  #   container_name: emails
+  #   ports:
+  #     - "5002:5002"
+  #   env_file:
+  #     - ./emails/.env
+  #   environment:
+  #     - PYTHONUNBUFFERED=1
+  #     - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID}
+  #     - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY}
+  #     - AWS_REGION=${AWS_REGION}
+  #     - AWS_ENDPOINT_URL=${AWS_ENDPOINT_URL}
+  #     - SES_EMAIL=legalens.org
+  #   networks:
+  #     - legalens-network
+  #   healthcheck:
+  #     test: ["CMD", "curl", "-f", "http://localhost:5002/health"]
+  #     interval: 30s
+  #     timeout: 10s
+  #     retries: 3
+  #     start_period: 10s
+
+  # Frontend (React/Vite)
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: frontend
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=development
+    networks:
+      - legalens-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+  # # Payments Service (Python Flask)
+  # payments:
+  #   build:
+  #     context: ./payments
+  #   container_name: payments
+  #   ports:
+  #     - "5000:5000"
+  #   env_file:
+  #     - ./payments/.env
+  #   environment:
+  #     - PYTHONUNBUFFERED=1
+  #     - STRIPE_API_KEY=sk_test_mock_stripe_api_key_for_local_development
+  #     - STRIPE_WEBHOOK_SECRET=whsec_mock_webhook_secret_for_local_development
+  #     - UPGRADE_CONTRACT_API_URL=http://upgrade-contract:8000
+  #     - EMAIL_API_URL=temp
+  #     - STRIPE_EVENTS_QUEUE_URL=mock_queue_url_for_local_development
+  #     - ENVIRONMENT=development
+  #   networks:
+  #     - legalens-network
+  #   healthcheck:
+  #     test: ["CMD", "curl", "-f", "http://localhost:5000/health"]
+  #     interval: 30s
+  #     timeout: 10s
+  #     retries: 3
+  #     start_period: 10s
+
+  # # Upgrade Contract Service (Python Flask)
+  # upgrade-contract:
+  #   build:
+  #     context: ./upgrade-contract
+  #   container_name: upgrade-contract
+  #   ports:
+  #     - "8005:8000"
+  #   environment:
+  #     - ENVIRONMENT=development
+  #     - LOG_LEVEL=DEBUG
+  #     - PAYMENT_SERVICE_URL=http://payments:5000
+  #     - EMAIL_SERVICE_URL=http://emails:5002
+  #   depends_on:
+  #     - payments
+  #     - emails
+  #   networks:
+  #     - legalens-network
+  #   healthcheck:
+  #     test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+  #     interval: 30s
+  #     timeout: 10s
+  #     retries: 3
+  #     start_period: 10s
+
+  # # Upload Contract Service (Python FastAPI)
+  # upload-contract:
+  #   build:
+  #     context: ./upload-contract
+  #   container_name: upload-contract
+  #   ports:
+  #     - "8002:8002"
+  #   environment:
+  #     - DOCUMENT_PROCESSING_URL=http://document-processing:8000
+  #     - DOCUMENTS_SERVICE_URL=http://documents:8001
+  #     - ENVIRONMENT=development
+  #     - USE_GRPC=false
+  #     - ENABLE_DRY_RUN=false
+  #   depends_on:
+  #     - document-processing
+  #     - documents
+  #   networks:
+  #     - legalens-network
+  #   healthcheck:
+  #     test: ["CMD", "curl", "-f", "http://localhost:8002/upload-contract/health/"]
+  #     interval: 30s
+  #     timeout: 10s
+  #     retries: 3
+  #     start_period: 10s
+
+
+volumes:
+  postgres_data:
+    driver: local
+  minio_data:
+    driver: local
+  document-processing-tmp:
+    driver: local
+
+networks:
+  legalens-network:
+    driver: bridge
