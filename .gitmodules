@@ -1,0 +1,30 @@
+[submodule "account-service"]
+	path = account-service
+	url = git@gitlab.com:cs302-2025/g4-team4/services/account-service.git
+[submodule "ai-analysis"]
+	path = ai-analysis
+	url = git@gitlab.com:cs302-2025/g4-team4/services/ai-analysis.git
+[submodule "contract-analysis"]
+	path = contract-analysis
+	url = git@gitlab.com:cs302-2025/g4-team4/services/contract-analysis.git
+[submodule "documents"]
+	path = documents
+	url = git@gitlab.com:cs302-2025/g4-team4/services/documents.git
+[submodule "document-processing"]
+	path = document-processing
+	url = git@gitlab.com:cs302-2025/g4-team4/services/document-processing.git
+[submodule "emails"]
+	path = emails
+	url = git@gitlab.com:cs302-2025/g4-team4/services/emails.git
+[submodule "payments"]
+	path = payments
+	url = git@gitlab.com:cs302-2025/g4-team4/services/payments.git
+[submodule "frontend"]
+	path = frontend
+	url = git@gitlab.com:cs302-2025/g4-team4/frontend.git
+[submodule "upload-contract"]
+	path = upload-contract
+	url = git@gitlab.com:cs302-2025/g4-team4/services/upload-contract.git
+[submodule "upgrade-contract"]
+	path = upgrade-contract
+	url = git@gitlab.com:cs302-2025/g4-team4/services/upgrade-contract.git
