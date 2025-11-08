@@ -1,6 +1,3 @@
-[submodule "account-service"]
-	path = account-service
-	url = git@gitlab.com:cs302-2025/g4-team4/services/account-service.git
 [submodule "ai-analysis"]
 	path = ai-analysis
 	url = git@gitlab.com:cs302-2025/g4-team4/services/ai-analysis.git
