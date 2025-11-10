@@ -5,14 +5,23 @@ services:
     container_name: localstack
     ports:
       - "4566:4566"
+      - "4571:4571"  # optional edge port
     environment:
-      - SERVICES=sqs,s3
+      - SERVICES=sqs,s3,ses
       - DEBUG=1
+      - DEFAULT_REGION=us-east-1
     volumes:
       - "/var/run/docker.sock:/var/run/docker.sock"
       - "./localstack-init.sh:/etc/localstack/init/ready.d/init-aws.sh"
     networks:
       - legalens-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:4566/_localstack/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
+
 
 
   # PostgreSQL Database
@@ -154,22 +163,22 @@ services:
   ai-analysis:
     build:
       context: ./ai-analysis
+      dockerfile: Dockerfile-local 
     container_name: ai-analysis
     ports:
       - "8003:8000"
     environment:
       - ENVIRONMENT=development
       - LOG_LEVEL=DEBUG
-      - GEMINI_API_KEY=PLEASE_GET_UR_OWN_GEMENI_KEY
+      - GEMINI_API_KEY=PLEASE_GET_UR_OWN_GEMENI_KEYs
     networks:
       - legalens-network
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8000/ai-analysis/health/"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/ai-analysis/health/').read()"]
       interval: 30s
       timeout: 10s
       retries: 3
       start_period: 10s
-
 
   # Contract Analysis Service (Python FastAPI)
   contract-analysis:
@@ -208,7 +217,7 @@ services:
       - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID}
       - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY}
       - AWS_REGION=${AWS_REGION}
-      - AWS_ENDPOINT_URL=${AWS_ENDPOINT_URL}
+      - AWS_ENDPOINT_URL=http://localstack:4566
       - SES_EMAIL=legalens.org
     networks:
       - legalens-network
@@ -218,37 +227,25 @@ services:
       timeout: 10s
       retries: 3
       start_period: 10s
-  localstack-email:
-    image: localstack/localstack:latest
-    ports:
-      - "4566:4566"
-      - "4571:4571"
-    environment:
-      - SERVICES=ses
-      - DEBUG=1
-      - DEFAULT_REGION=ap-southeast-1
-      - DATA_DIR=/tmp/localstack/data
-    volumes:
-      - "./localstack-data:/var/lib/localstack"
 
   # Frontend (React/Vite)
-  frontend:
-    build:
-      context: ./frontend
-      dockerfile: Dockerfile
-    container_name: frontend
-    ports:
-      - "3000:3000"
-    environment:
-      - NODE_ENV=development
-    networks:
-      - legalens-network
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:3000"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 10s
+  # frontend:
+  #   build:
+  #     context: ./frontend
+  #     dockerfile: Dockerfile
+  #   container_name: frontend
+  #   ports:
+  #     - "3000:3000"
+  #   environment:
+  #     - NODE_ENV=development
+  #   networks:
+  #     - legalens-network
+  #   healthcheck:
+  #     test: ["CMD", "curl", "-f", "http://localhost:3000"]
+  #     interval: 30s
+  #     timeout: 10s
+  #     retries: 3
+  #     start_period: 10s
 
   # Payments Service (Python Flask)
   payments:
