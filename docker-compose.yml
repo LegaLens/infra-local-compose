@@ -1,5 +1,27 @@
 services:
 
+  # API Gateway (nginx reverse proxy)
+  api-gateway:
+    image: nginx:alpine
+    container_name: api-gateway
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./nginx-gateway.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - account-service
+      - documents
+      - document-processing
+      - upload-contract
+    networks:
+      - legalens-network
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1:8080/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+
   localstack:
     image: localstack/localstack:latest
     container_name: localstack
@@ -24,7 +46,7 @@ services:
 
 
 
-  # PostgreSQL Database
+#   # PostgreSQL Database
   postgres:
     image: postgres:15
     container_name: postgres
@@ -45,7 +67,7 @@ services:
       retries: 3
       start_period: 10s
 
-  # MinIO S3 Compatible Storage
+#   # MinIO S3 Compatible Storage
   minio:
     image: minio/minio:latest
     container_name: minio
@@ -137,19 +159,17 @@ services:
       retries: 3
       start_period: 40s
 
-  # Account Service (Java Spring Boot)
+#   # Account Service (Java Spring Boot)
   account-service:
     build:
       context: ./account-service
       dockerfile: Dockerfile
     container_name: account-service
-    ports:
-      - "8080:8080"
-    environment:
-      - COGNITO_USER_POOL_DOMAIN=https://ap-southeast-1avlzr6nub.auth.ap-southeast-1.amazoncognito.com
-      - COGNITO_USER_POOL_CLIENT_ID=5b21hjibn0v78e11l1c6u4ei2e
-      - COGNITO_LOGOUT_URI=http://localhost:3000/
-      - COGNITO_CLIENT_SECRET=1tgaa756s5l2m1btd7ol9dc8eedi92kv870vc8chmducs485jdmr
+    # Port only exposed internally - accessed via api-gateway
+    expose:
+      - "8080"
+    env_file:
+      - ./account-service/.env
     networks:
       - legalens-network
     healthcheck:
@@ -163,14 +183,15 @@ services:
   ai-analysis:
     build:
       context: ./ai-analysis
-      dockerfile: Dockerfile-local 
+      dockerfile: Dockerfile
     container_name: ai-analysis
     ports:
       - "8003:8000"
+    env_file:
+      - ./ai-analysis/.env
     environment:
       - ENVIRONMENT=development
       - LOG_LEVEL=DEBUG
-      - GEMINI_API_KEY=PLEASE_GET_UR_OWN_GEMENI_KEYs
     networks:
       - legalens-network
     healthcheck:
@@ -190,8 +211,8 @@ services:
     environment:
       - ENVIRONMENT=development
       - LOG_LEVEL=DEBUG
-      - DOCUMENTS_SERVICE_HOST=documents
-      - DOCUMENTS_SERVICE_PORT=50051
+      - DOCUMENT_SERVICE_URL=http://documents:8001/documents/api/v1
+      - AI_ANALYSIS_SERVICE_URL=http://ai-analysis:8000/ai-analysis
     depends_on:
       - documents
     networks:
@@ -203,113 +224,116 @@ services:
       retries: 3
       start_period: 10s
 
-  # Emails Service (Python Flask)
-  emails:
-    build:
-      context: ./emails
-    container_name: emails
-    ports:
-      - "5002:5002"
-    env_file:
-      - ./emails/.env
-    environment:
-      - PYTHONUNBUFFERED=1
-      - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID}
-      - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY}
-      - AWS_REGION=${AWS_REGION}
-      - AWS_ENDPOINT_URL=http://localstack:4566
-      - SES_EMAIL=legalens.org
-    networks:
-      - legalens-network
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:5002/emails/health"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 10s
+#   # Emails Service (Python Flask)
+#   emails:
+#     build:
+#       context: ./emails
+#     container_name: emails
+#     ports:
+#       - "5002:5002"
+#     env_file:
+#       - ./emails/.env
+#     environment:
+#       - PYTHONUNBUFFERED=1
+#       - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID}
+#       - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY}
+#       - AWS_REGION=${AWS_REGION}
+#       - AWS_ENDPOINT_URL=http://localstack:4566
+#       - SES_EMAIL=legalens.org
+#     networks:
+#       - legalens-network
+#     healthcheck:
+#       test: ["CMD", "curl", "-f", "http://localhost:5002/emails/health"]
+#       interval: 30s
+#       timeout: 10s
+#       retries: 3
+#       start_period: 10s
 
   # Frontend (React/Vite)
-  # frontend:
-  #   build:
-  #     context: ./frontend
-  #     dockerfile: Dockerfile
-  #   container_name: frontend
-  #   ports:
-  #     - "3000:3000"
-  #   environment:
-  #     - NODE_ENV=development
-  #   networks:
-  #     - legalens-network
-  #   healthcheck:
-  #     test: ["CMD", "curl", "-f", "http://localhost:3000"]
-  #     interval: 30s
-  #     timeout: 10s
-  #     retries: 3
-  #     start_period: 10s
-
-  # Payments Service (Python Flask)
-  payments:
+  frontend:
     build:
-      context: ./payments
-      dockerfile: ./payments/Dockerfile-local
-    container_name: payments
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: frontend
     ports:
-      - "5000:5000"
-    env_file:
-      - ./payments/.env
+      - "3000:80"
     environment:
-      - PYTHONUNBUFFERED=1
-      - STRIPE_API_KEY=sk_test_mock_stripe_api_key_for_local_development
-      - STRIPE_WEBHOOK_SECRET=whsec_mock_webhook_secret_for_local_development
-      - UPGRADE_CONTRACT_API_URL=http://upgrade-contract:8000
-      - EMAIL_API_URL=temp
-      - STRIPE_EVENTS_QUEUE_URL=mock_queue_url_for_local_development
-      - ENVIRONMENT=development
-    networks:
-      - legalens-network
-    working_dir: /app
-    volumes:
-      - ./payments:/app        # ensure local files are visible inside container
-    entrypoint: ["/bin/sh", "-c"]
-    command: >
-      "pip install --no-cache-dir -r /app/requirements.txt &&
-      python src/app.py"
-    healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/payments/health').read()"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 10s
-
-
-  # Upgrade Contract Service (Python Flask)
-  upgrade-contract:
-    build:
-      context: ./upgrade-contract
-    container_name: upgrade-contract
-    ports:
-      - "8005:8000"
-    environment:
-    - ENVIRONMENT=development
-    - LOG_LEVEL=DEBUG
-    - PAYMENT_SERVICE_URL=http://payments:5000
-    - EMAIL_SERVICE_URL=http://emails:5002
-    - AWS_ACCESS_KEY_ID=test
-    - AWS_SECRET_ACCESS_KEY=test
-    - AWS_REGION=us-east-1
-    - AWS_ENDPOINT_URL=http://localstack:4566
-    - STRIPE_EVENTS_QUEUE_URL=http://sqs.us-east-1.localhost.localstack.cloud:4566/000000000000/upgrade-contract-queue
+      - NODE_ENV=development
+      - VITE_API_GATEWAY_URL=http://localhost:8080
+      - VITE_BACKEND_BASE_URL=http://localhost:8080
     depends_on:
-      - localstack
+      - api-gateway
     networks:
       - legalens-network
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health').read()"]
+      test: ["CMD", "curl", "-f", "http://localhost:80"]
       interval: 30s
       timeout: 10s
       retries: 3
       start_period: 10s
 
+#   # Payments Service (Python Flask)
+#   payments:
+#     build:
+#       context: ./payments
+#       dockerfile: ./payments/Dockerfile-local
+#     container_name: payments
+#     ports:
+#       - "5000:5000"
+#     env_file:
+#       - ./payments/.env
+#     environment:
+#       - PYTHONUNBUFFERED=1
+#       - STRIPE_API_KEY=sk_test_mock_stripe_api_key_for_local_development
+#       - STRIPE_WEBHOOK_SECRET=whsec_mock_webhook_secret_for_local_development
+#       - UPGRADE_CONTRACT_API_URL=http://upgrade-contract:8000
+#       - EMAIL_API_URL=temp
+#       - STRIPE_EVENTS_QUEUE_URL=mock_queue_url_for_local_development
+#       - ENVIRONMENT=development
+#     networks:
+#       - legalens-network
+#     working_dir: /app
+#     volumes:
+#       - ./payments:/app        # ensure local files are visible inside container
+#     entrypoint: ["/bin/sh", "-c"]
+#     command: >
+#       "pip install --no-cache-dir -r /app/requirements.txt &&
+#       python src/app.py"
+#     healthcheck:
+#       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/payments/health').read()"]
+#       interval: 30s
+#       timeout: 10s
+#       retries: 3
+#       start_period: 10s
+
+
+#   # Upgrade Contract Service (Python Flask)
+#   upgrade-contract:
+#     build:
+#       context: ./upgrade-contract
+#     container_name: upgrade-contract
+#     ports:
+#       - "8005:8000"
+#     environment:
+#     - ENVIRONMENT=development
+#     - LOG_LEVEL=DEBUG
+#     - PAYMENT_SERVICE_URL=http://payments:5000
+#     - EMAIL_SERVICE_URL=http://emails:5002
+#     - AWS_ACCESS_KEY_ID=test
+#     - AWS_SECRET_ACCESS_KEY=test
+#     - AWS_REGION=us-east-1
+#     - AWS_ENDPOINT_URL=http://localstack:4566
+#     - STRIPE_EVENTS_QUEUE_URL=http://sqs.us-east-1.localhost.localstack.cloud:4566/000000000000/upgrade-contract-queue
+#     depends_on:
+#       - localstack
+#     networks:
+#       - legalens-network
+#     healthcheck:
+#       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health').read()"]
+#       interval: 30s
+#       timeout: 10s
+#       retries: 3
+#       start_period: 10s
 
 
   # Upload Contract Service (Python FastAPI)
@@ -354,26 +378,26 @@ networks:
 
 
 
-  # Upgrade Contract Service (Python Flask)
-  # upgrade-contract:
-  #   build:
-  #     context: ./upgrade-contract
-  #   container_name: upgrade-contract
-  #   ports:
-  #     - "8005:8000"
-  #   environment:
-  #     - ENVIRONMENT=development
-  #     - LOG_LEVEL=DEBUG
-  #     - PAYMENT_SERVICE_URL=http://payments:5000
-  #     - EMAIL_SERVICE_URL=http://emails:5002
-  #   # depends_on:
-  #   #   - payments
-  #   #   - emails
-  #   networks:
-  #     - legalens-network
-  #   healthcheck:
-  #     test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health').read()"]
-  #     interval: 30s
-  #     timeout: 10s
-  #     retries: 3
-  #     start_period: 10s
+#   # Upgrade Contract Service (Python Flask)
+#   # upgrade-contract:
+#   #   build:
+#   #     context: ./upgrade-contract
+#   #   container_name: upgrade-contract
+#   #   ports:
+#   #     - "8005:8000"
+#   #   environment:
+#   #     - ENVIRONMENT=development
+#   #     - LOG_LEVEL=DEBUG
+#   #     - PAYMENT_SERVICE_URL=http://payments:5000
+#   #     - EMAIL_SERVICE_URL=http://emails:5002
+#   #   # depends_on:
+#   #   #   - payments
+#   #   #   - emails
+#   #   networks:
+#   #     - legalens-network
+#   #   healthcheck:
+#   #     test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health').read()"]
+#   #     interval: 30s
+#   #     timeout: 10s
+#   #     retries: 3
+#   #     start_period: 10s

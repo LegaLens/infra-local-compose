@@ -30,3 +30,7 @@
 [submodule "terraform-infra"]
 	path = terraform-infra
 	url = git@gitlab.com:cs302-2025/g4-team4/infra/terraform-infra.git
+[submodule "account-service"]
+	path = account-service
+	url = https://gitlab.com/cs302-2025/g4-team4/services/account-service.git
+	branch = local
