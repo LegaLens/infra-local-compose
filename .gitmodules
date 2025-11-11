@@ -1,6 +1,7 @@
 [submodule "ai-analysis"]
 	path = ai-analysis
 	url = git@gitlab.com:cs302-2025/g4-team4/services/ai-analysis.git
+	branch = local
 [submodule "contract-analysis"]
 	path = contract-analysis
 	url = git@gitlab.com:cs302-2025/g4-team4/services/contract-analysis.git
@@ -19,6 +20,7 @@
 [submodule "frontend"]
 	path = frontend
 	url = git@gitlab.com:cs302-2025/g4-team4/frontend.git
+	branch = local
 [submodule "upload-contract"]
 	path = upload-contract
 	url = git@gitlab.com:cs302-2025/g4-team4/services/upload-contract.git
